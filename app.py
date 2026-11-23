@@ -16,14 +16,13 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
-DEFAULT_SAMPLE_IMAGE = DATA_DIR / "sample_baseline.png"
 DEFAULT_ROI_FILE = DATA_DIR / "roi_polygon.json"
 DEFAULT_STATE_FILE = DATA_DIR / "app_state.json"
 DEFAULT_HISTORY_CSV_FILE = DATA_DIR / "growth_history.csv"
 DEFAULT_HISTORY_LATEST_FILE = DATA_DIR / "history_latest.json"
 DEFAULT_HISTORY_WINDOW_FILE = DATA_DIR / "history_window.json"
 
-STREAM_SOURCE = os.getenv("STREAM_SOURCE", str(DEFAULT_SAMPLE_IMAGE))
+STREAM_SOURCE = os.getenv("STREAM_SOURCE", "").strip()
 ROI_JSON_PATH = Path(os.getenv("ROI_JSON_PATH", str(DEFAULT_ROI_FILE)))
 STATE_JSON_PATH = Path(os.getenv("STATE_JSON_PATH", str(DEFAULT_STATE_FILE)))
 HISTORY_CSV_PATH = Path(os.getenv("HISTORY_CSV_PATH", str(DEFAULT_HISTORY_CSV_FILE)))
@@ -219,13 +218,15 @@ class StreamAnalyzer:
                 self.history_window_path.unlink(missing_ok=True)
 
     def _open_capture(self) -> cv2.VideoCapture | None:
-        if Path(self.source).exists() and Path(self.source).suffix.lower() in {
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".webp",
-        }:
+        if not self.source:
+            self.source_mode = "none"
+            self.last_error = "STREAM_SOURCE no definido."
+            return None
+
+        if Path(self.source).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
             self.source_mode = "image"
+            if not Path(self.source).exists():
+                self.last_error = f"No se encontró la imagen: {self.source}"
             return None
 
         if str(self.source).isdigit():
@@ -236,9 +237,8 @@ class StreamAnalyzer:
             self.source_mode = "stream"
 
         if not cap.isOpened():
-            self.last_error = f"No se pudo abrir fuente: {self.source}. Usando imagen fallback."
-            self.source_mode = "image"
-            self.source = str(DEFAULT_SAMPLE_IMAGE)
+            self.last_error = f"No se pudo abrir fuente: {self.source}"
+            self.source_mode = "none"
             return None
         return cap
 
@@ -246,7 +246,7 @@ class StreamAnalyzer:
         if self.source_mode == "image":
             img = cv2.imread(str(self.source))
             if img is None:
-                self.last_error = f"No se pudo leer imagen fallback: {self.source}"
+                self.last_error = f"No se pudo leer la imagen: {self.source}"
             return img
 
         if self.capture is None:
@@ -567,6 +567,9 @@ class StreamAnalyzer:
         while not self.stop_event.is_set():
             frame = self._get_source_frame()
             if frame is None:
+                with self.lock:
+                    self.latest_metrics["source_mode"] = self.source_mode
+                    self.latest_metrics["error"] = self.last_error
                 time.sleep(max(FRAME_WAIT, 0.2))
                 continue
 
@@ -789,7 +792,19 @@ def handle_error(exc):
 
 
 if __name__ == "__main__":
+    if not STREAM_SOURCE:
+        raise SystemExit(
+            "STREAM_SOURCE no está definido. Define una fuente antes de iniciar:\n"
+            "  export STREAM_SOURCE=0                     # cámara USB local\n"
+            "  export STREAM_SOURCE='rtsp://usuario:clave@IP:554/...'  # stream RTSP\n"
+            "  export STREAM_SOURCE='/ruta/a/imagen.png'  # imagen estática"
+        )
     host = os.getenv("HOST", "0.0.0.0")  # nosec B104
-    port = int(os.getenv("PORT", "8000"))
-    debug = os.getenv("DEBUG", "0") == "1"
+    port = int(os.getenv("FLASK_PORT") or os.getenv("PORT") or "8000")
+    debug = (os.getenv("FLASK_DEBUG") or os.getenv("DEBUG") or "0").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "si",
+    }
     app.run(host=host, port=port, debug=debug, threaded=True)

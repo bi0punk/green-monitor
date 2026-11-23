@@ -33,7 +33,7 @@ Web app Flask para monitorear crecimiento vegetal mediante análisis de cobertur
 - **Crecimiento vs baseline**: `max(0, cobertura_actual - baseline)`
 - **Histórico automático**: guarda el máximo crecimiento por ventana temporal
 - **Gráfico histórico** embebido en la interfaz web
-- **Fallback a imagen fija** para demo sin cámara
+- **Modo demo con imagen fija** (`STREAM_SOURCE` apunta a un archivo; no se incluye muestra en el repo)
 - **Fuentes**: RTSP, cámara USB o imagen estática
 
 ## Arquitectura
@@ -76,7 +76,7 @@ green-monitor/
 │   └── styles.css
 ├── templates/
 │   └── index.html          # Interfaz web
-├── data/                   # Datos persistentes
+├── data/                   # Datos persistentes (runtime, ignorado por git)
 │   ├── roi_polygon.json
 │   ├── app_state.json
 │   ├── growth_history.csv
@@ -104,9 +104,12 @@ pip install -r requirements.txt
 
 ## Uso
 
-### Ejecución rápida con imagen fija
+`STREAM_SOURCE` es obligatorio: el repositorio no incluye imagen de muestra, así que hay que indicar una cámara, un stream o una imagen antes de arrancar.
+
+### Imagen fija
 
 ```bash
+export STREAM_SOURCE='/ruta/a/imagen.png'
 python app.py
 ```
 
@@ -146,11 +149,14 @@ python app.py
 
 ## Configuración
 
-Variables de entorno (ver `.env.example`):
+Variables de entorno (ver `.env.example`). La app no carga `.env` automáticamente: exporta las variables en tu shell o ejecuta `set -a; . ./.env; set +a`.
 
 | Variable | Default | Descripción |
 |---|---|---|
-| `STREAM_SOURCE` | `data/sample_baseline.png` | Fuente de video (RTSP, USB o archivo) |
+| `STREAM_SOURCE` | — (obligatorio) | Fuente: índice de cámara (`0`), URL RTSP o ruta a imagen |
+| `HOST` | `0.0.0.0` | Interfaz de escucha |
+| `FLASK_PORT` | `8000` | Puerto HTTP (alias: `PORT`) |
+| `FLASK_DEBUG` | `0` | Modo debug de Flask (alias: `DEBUG`) |
 | `HISTORY_SAVE_MINUTES` | `5` | Intervalo de guardado histórico |
 | `FRAME_WAIT` | `0.2` | Segundos entre frames |
 | `AUTO_BASELINE_ON_START` | `1` | Calibrar baseline al iniciar |
